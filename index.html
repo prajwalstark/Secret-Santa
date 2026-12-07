@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secret Santa Draw</title>
+<meta name="claude:search" content="A Secret Santa name drawing tool set around a 3D Christmas tree. Every person is a paper gift tag hanging on a spiral garland; scrolling or dragging turns the tree, and the setting panels tilt into place as you scroll. Add names, keep couples apart, set a budget and date, then draw so each person gets one other person to buy for, revealed privately by tapping their own tag. Also called a gift exchange randomizer, Kris Kringle or Wichteln name picker.">
+<script>try{var p=localStorage.getItem('secret-santa-theme');if(p==='light'||p==='dark')document.documentElement.setAttribute('data-theme',p)}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a festive party tool that stays tidy and quick to use
+   IDEA a real Christmas tree with a paper gift tag on its garland for every person
+   PICTURE a 3D tree in a snowy night that turns as you scroll or drag; tags face you in turn
+   COLOUR pine-night field, cranberry red, gold garland, paper-white tags; white or deep-green reading side
+   TYPE Fredoka display, Caveat handwriting for names, Inter for text
+   LAYOUT laptop: tree pinned left, panels scroll on the right and tilt in; phone: title, tree band, panels */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1612);--ink:light-dark(#13221c,#e8efe9);--mut:light-dark(#53645d,#a6b8ae);--line:light-dark(#d8e1dc,#273b31);--panel:light-dark(#f4f8f6,#122219);--field:light-dark(#ffffff,#0c1612);--accent:light-dark(#b00d28,#ff8d9b);--focus:light-dark(#0e3b2c,#f2c14e);--red:#c8102e;--gold:#f2c14e;--paper:#fffaf0;--tagink:#1d2a24;--pine:#0e3b2c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fredoka,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid transparent;font-weight:600;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<a class="skip" href="#people">Skip to the name list</a>
+<style>
+.skip{position:absolute;left:12px;top:-60px;z-index:30;padding:10px 16px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}
+.skip:focus{top:12px}
+.page{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"stage head" "stage main"}
+.head{grid-area:head;padding:clamp(28px,4vw,56px) max(4vw,16px) 8px}
+.head h1{font-size:clamp(34px,4.4vw,52px)}
+.sub{margin:10px 0 14px;color:var(--mut);max-width:52ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.meta li{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 14px;font-size:14px;white-space:nowrap}
+@media(max-width:899px){.page{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "stage" "main"}.head{padding-bottom:20px}}
+</style>
+<div class="page" id="page">
+<header class="head">
+  <h1>Secret Santa draw</h1>
+  <p class="sub">Every person hangs on the tree as a gift tag. Draw names, then each person taps their own tag to see who they're buying for.</p>
+  <ul class="meta" id="meta"></ul>
+</header>
+
+<style>
+.stage{grid-area:stage;position:sticky;top:0;align-self:start;height:100svh;overflow:hidden;color:#e4efe8;background:radial-gradient(ellipse 80% 60% at 50% 32%,#1f5f47 0,#0d3628 55%,#071d15 100%);perspective:1100px;perspective-origin:50% 30%;touch-action:pan-y;cursor:grab;user-select:none}
+.stage::after{content:"";position:absolute;inset:auto -10% 0;height:24%;background:radial-gradient(ellipse 60% 100% at 50% 100%,#e8f2ee 0 62%,transparent 63%);pointer-events:none}
+.sky{position:absolute;inset:0;pointer-events:none}
+.sky i{position:absolute;border-radius:50%;background:#fff}
+.scene{position:absolute;left:50%;top:calc(50% - var(--H)*.56);width:0;height:var(--H);transform-style:preserve-3d;transform:rotateX(-9deg);transform-origin:0 60%}
+.tree{position:absolute;left:0;top:0;width:0;height:var(--H);transform-style:preserve-3d}
+.tree>*{position:absolute;top:0;left:0}
+.fin{left:calc(var(--R)*-1);top:calc(var(--H)*.06);width:calc(var(--R)*2);height:calc(var(--H)*.86);clip-path:polygon(50% 0,64% 24%,57% 24%,76% 50%,67% 50%,88% 77%,78% 77%,100% 100%,0 100%,22% 77%,12% 77%,33% 50%,24% 50%,43% 24%,36% 24%);background:radial-gradient(circle at 38% 44%,#c8102e 0 5px,transparent 6px),radial-gradient(circle at 63% 66%,#f2c14e 0 5px,transparent 6px),radial-gradient(circle at 30% 84%,#f2c14e 0 4px,transparent 5px),radial-gradient(circle at 72% 90%,#c8102e 0 5px,transparent 6px),linear-gradient(to right,rgba(0,0,0,.22),transparent 45%,rgba(255,255,255,.08) 60%,rgba(0,0,0,.2)),linear-gradient(to bottom,#3d9a68,#1d6a45 55%,#124a31)}
+.trunk{left:calc(var(--R)*-.1);top:calc(var(--H)*.86);width:calc(var(--R)*.2);height:calc(var(--H)*.09);background:linear-gradient(to right,#4a2c18,#7a4b2a,#4a2c18)}
+.shadow{left:calc(var(--R)*-1.25);top:calc(var(--H)*.93 - var(--R)*1.25);width:calc(var(--R)*2.5);height:calc(var(--R)*2.5);border-radius:50%;background:radial-gradient(closest-side,rgba(7,35,25,.45),rgba(7,35,25,.18) 60%,transparent);transform:rotateX(90deg)}
+.star{left:-24px;top:calc(var(--H)*.06 - 40px);width:48px;height:48px;background:radial-gradient(circle at 45% 40%,#fff3c4,#f2c14e 55%,#c9952a);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.bd{position:absolute;top:0;left:-4px;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff1b8,#e0a93a)}
+.ttag{position:absolute;top:0;left:calc(var(--tw)/-2);width:var(--tw);min-height:calc(var(--tw)*.82);padding:calc(var(--tw)*.24) 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transform-origin:50% 0;backface-visibility:hidden;background:var(--paper);color:var(--tagink);clip-path:polygon(24% 0,76% 0,100% 18%,100% 100%,0 100%,0 18%);box-shadow:inset 0 -5px 0 #e8dcbd;text-align:center;cursor:pointer}
+.ttag::before{content:"";position:absolute;left:calc(50% - 5px);top:calc(var(--tw)*.07);width:10px;height:10px;border-radius:50%;background:#16402f;box-shadow:0 0 0 2px var(--gold)}
+.tn{max-width:100%;font:700 calc(var(--tw)*.22)/1.05 Caveat,cursive;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts{font-size:12px;font-weight:600;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-flex;align-items:center;gap:3px}
+.ttag.sealed{background:var(--red);color:#fff;box-shadow:inset 0 -5px 0 #8c0b20}
+.ttag.seen{background:#eee6d2}
+.ttag.seen .ts{color:#24603f}
+.spin{position:absolute;right:16px;bottom:16px;display:flex;gap:8px;z-index:2}
+.spin button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:rgba(7,29,21,.55);color:#fff;font-size:22px;line-height:1}
+.spin button:focus-visible{outline-color:var(--gold)}
+.hint3d{position:absolute;left:16px;top:16px;right:16px;margin:0;font-size:13px;color:#d5e6dc;font-weight:500;z-index:2;pointer-events:none}
+@media(max-width:899px){.stage{position:relative;height:clamp(400px,64svh,540px)}}
+</style>
+<section class="stage" id="stage" aria-label="Christmas tree with a gift tag for each person">
+  <div class="sky" id="sky" aria-hidden="true"></div>
+  <div class="scene" id="scene" aria-hidden="true">
+    <div class="tree" id="tree">
+      <div class="shadow"></div>
+      <div class="trunk"></div><div class="trunk" style="transform:rotateY(90deg)"></div>
+      <div class="fin"></div><div class="fin" style="transform:rotateY(45deg)"></div><div class="fin" style="transform:rotateY(90deg)"></div><div class="fin" style="transform:rotateY(135deg)"></div>
+      <div id="beads" style="transform-style:preserve-3d"></div>
+      <div id="ttags" style="transform-style:preserve-3d"></div>
+      <div class="star" id="star"></div>
+    </div>
+  </div>
+  <p class="hint3d">Scroll or drag to turn the tree.</p>
+  <div class="spin"><button type="button" id="spinL" aria-label="Turn tree left">‹</button><button type="button" id="spinR" aria-label="Turn tree right">›</button></div>
+</section>
+
+<style>
+.main{grid-area:main;padding:16px max(4vw,16px) clamp(32px,5vw,64px)}
+.col{max-width:620px;display:grid;gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;transform-origin:50% 100%;will-change:transform}
+.card h2{font-size:24px;margin-bottom:6px}
+.hint{margin:0 0 14px;color:var(--mut);font-size:14px}
+.addf{display:flex;gap:8px;margin-bottom:14px}
+.addf input,select,.fld input{min-height:44px;width:100%;padding:0 12px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);border-radius:10px;background:var(--field);font-size:16px}
+.sm{min-height:44px;padding:0 16px;font-size:15px;background:var(--ink);color:var(--bg)}
+.plist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.plist li{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:52px;padding:4px 4px 4px 14px;border-radius:12px;background:var(--field);border:1px solid var(--line)}
+.pn{font:700 22px/1.1 Caveat,cursive;overflow-wrap:anywhere}
+.to{display:block;font:500 13px/1.3 Inter,system-ui,sans-serif;color:var(--mut)}
+.ib{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:transparent;font-size:22px;color:var(--mut)}
+.ib:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.rv{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:0;background:var(--red);color:#fff;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.seen .rv{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.note{margin:12px 0 0;font-size:13px;color:var(--mut)}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.big{min-height:54px;padding:0 28px;font-size:18px;background:var(--red);color:#fff;box-shadow:0 4px 0 #8c0b20}
+.big:active{transform:translateY(2px);box-shadow:0 2px 0 #8c0b20}
+.ghost{background:transparent;border-color:var(--line)}
+.status{flex:1 1 100%;margin:0;font-size:15px}
+.status.err{color:var(--accent);font-weight:500}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+fieldset:disabled{opacity:.6}
+.pairrow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.chips{list-style:none;margin:14px 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{display:inline-flex;align-items:center;padding-left:14px;border-radius:999px;background:color-mix(in srgb,var(--red) 10%,var(--field));border:1px solid color-mix(in srgb,var(--red) 35%,transparent);font-size:14px;font-weight:500}
+.chips .ib{width:40px;height:40px;font-size:18px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.fld{display:block;margin-bottom:12px}
+.fld span{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.sendl{list-style:none;margin:0;padding:0}
+.sendl li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.sendl li:first-child{border-top:0}
+.sendl span{font-weight:500;overflow-wrap:anywhere}
+.copied{background:#24603f;color:#fff}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;color:var(--mut);font-size:14px}
+.foot p{margin:0;flex:1 1 260px}
+.seg{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;color:var(--ink);cursor:pointer}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
+.appear legend{float:left;margin-right:10px;line-height:48px;color:var(--ink);font-weight:500}
+@media(max-width:600px){.pairrow{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pairrow .sm{grid-column:1/-1}.big{width:100%}.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="main" id="main"><div class="col">
+  <section class="card" id="people" aria-labelledby="hPeople">
+    <h2 id="hPeople">People</h2>
+    <p class="hint" id="peopleHint">Add everyone taking part. Each gets a tag on the tree.</p>
+    <form class="addf" id="addForm"><label class="sr" for="nameIn">Name to add</label><input id="nameIn" maxlength="40" autocomplete="off" placeholder="Add a name"><button class="btn sm" type="submit">Add</button></form>
+    <ul class="plist" id="plist"></ul>
+    <p class="note" id="sampleNote">These are sample names. Remove them with × and add your own.</p>
+    <div class="acts">
+      <button class="btn big" id="drawBtn" type="button">Draw names</button>
+      <button class="btn ghost" id="allBtn" type="button" hidden>Reveal all</button>
+      <button class="btn ghost" id="editBtn" type="button" hidden>Edit names</button>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="hRules">
+    <h2 id="hRules">Keep apart</h2>
+    <p class="hint" id="ruleHint"></p>
+    <fieldset id="rules">
+      <legend class="sr">Pairs who shouldn't draw each other</legend>
+      <div class="pairrow"><select id="pa" aria-label="First person"></select><span aria-hidden="true">&amp;</span><select id="pb" aria-label="Second person"></select><button type="button" class="btn sm" id="addPair">Keep apart</button></div>
+      <ul class="chips" id="pairs"></ul>
+      <label class="chk"><input type="checkbox" id="noSwap"> No two people draw each other</label>
+    </fieldset>
+  </section>
+  <section class="card" aria-labelledby="hDet">
+    <h2 id="hDet">Exchange details</h2>
+    <p class="hint">Shown with each person's match.</p>
+    <label class="fld"><span>Event</span><input id="ev" maxlength="60"></label>
+    <div class="two"><label class="fld"><span>Budget</span><input id="bud" maxlength="20"></label><label class="fld"><span>Exchange date</span><input id="dt" type="date"></label></div>
+    <label class="fld"><span>Note for everyone</span><input id="nt" maxlength="120" placeholder="Wrap it in newspaper"></label>
+  </section>
+  <section class="card" aria-labelledby="hSend">
+    <h2 id="hSend">Send privately</h2>
+    <p class="hint" id="sendHint"></p>
+    <ul class="sendl" id="send"></ul>
+  </section>
+  <footer class="foot">
+    <p>Everyone gives one gift and gets one, and nobody draws themselves. The draw happens on this device and is remembered in this browser.</p>
+    <fieldset class="appear"><legend>Appearance</legend><div class="seg">
+      <label><input type="radio" name="ap" value="system"><span>System</span></label>
+      <label><input type="radio" name="ap" value="light"><span>Light</span></label>
+      <label><input type="radio" name="ap" value="dark"><span>Dark</span></label>
+    </div></fieldset>
+  </footer>
+</div></main>
+</div>
+
+<style>
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:rgba(4,20,14,.8);perspective:900px}
+.modal[hidden]{display:none}
+.mbox{width:100%;max-width:420px;max-height:100%;overflow:auto;padding:28px 24px;border-radius:20px;background:var(--bg);color:var(--ink);text-align:center}
+.mbox h2{font-size:32px;margin-bottom:10px}
+.mbox p{margin:0 0 8px}
+.ml{color:var(--mut)}
+.bigtag{position:relative;max-width:280px;margin:16px auto 14px;padding:52px 16px 30px;background:var(--red);color:#fff;clip-path:polygon(24% 0,76% 0,100% 20%,100% 100%,0 100%,0 20%);animation:flip .7s cubic-bezier(.2,1.3,.4,1) both}
+.bigtag::before{content:"";position:absolute;left:calc(50% - 10px);top:16px;width:20px;height:20px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 4px var(--gold)}
+.bigtag span{font:700 clamp(42px,11vw,58px)/1 Caveat,cursive;overflow-wrap:anywhere}
+@keyframes flip{0%{transform:rotateY(-100deg)}100%{transform:rotateY(0)}}
+.mdet{font-size:14px;color:var(--mut)}
+.mact{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}
+.red{background:var(--red);color:#fff}
+</style>
+<div class="modal" id="modal" hidden><div class="mbox" id="mbox" role="dialog" aria-modal="true" aria-labelledby="mTitle"></div></div>
+
+<script id="santa-core">
+/* Pure draw logic: no DOM access, so it can be unit-tested in Node (tests/core.test.mjs). */
+(function(root){
+  'use strict';
+  const SEP='\u0000';
+  const SAMPLE=['Maya','Jonah','Priya','Sam','Elena','Theo','Grace','Omar'];
+  /** Escape a value for safe use inside HTML text or a quoted attribute. */
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pad=n=>String(n).padStart(2,'0');
+  /** Local YYYY-MM-DD of the Friday at least seven days after `now` (never via toISOString, which is UTC). */
+  const defaultDate=(now=new Date())=>{const t=new Date(now.getFullYear(),now.getMonth(),now.getDate());t.setDate(t.getDate()+((5-t.getDay()+7)%7)+7);return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())};
+  /** Parse YYYY-MM-DD as a LOCAL date; returns null for anything malformed or impossible (e.g. 2026-02-30). */
+  const parseDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));if(!m)return null;const d=new Date(+m[1],+m[2]-1,+m[3]);return d.getMonth()===+m[2]-1&&d.getDate()===+m[3]?d:null};
+  const fmtDate=(s,locale)=>{const d=parseDate(s);return d?d.toLocaleDateString(locale,{weekday:'short',month:'short',day:'numeric'}):''};
+  /** Fisher-Yates shuffle in place, with an injectable rng for deterministic tests. */
+  const shuffle=(a,rng)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));const t=a[i];a[i]=a[j];a[j]=t}return a};
+  const blockSet=pairs=>{const s=new Set();(pairs||[]).forEach(([a,b])=>{s.add(a+SEP+b);s.add(b+SEP+a)});return s};
+  /** True when `draw` maps every name to a different name, uses each recipient once, and respects every rule. */
+  const isValidDraw=(names,draw,pairs,noSwap)=>{
+    if(!draw||typeof draw!=='object'||Object.keys(draw).length!==names.length)return false;
+    const bl=blockSet(pairs),got=new Set();
+    for(const g of names){
+      const r=draw[g];
+      if(typeof r!=='string'||r===g||!names.includes(r)||got.has(r)||bl.has(g+SEP+r))return false;
+      if(noSwap&&draw[r]===g)return false;
+      got.add(r);
+    }
+    return true;
+  };
+  /**
+   * Randomised backtracking search for a gift assignment.
+   * Returns {giver: recipient} or null when no assignment satisfies the rules.
+   * An exhausted search (no step cap hit) proves impossibility, so it returns null at once;
+   * a capped search retries with a fresh shuffle.
+   */
+  const solve=(names,pairs,noSwap,rng=Math.random,limit=50000)=>{
+    if(names.length<2)return null;
+    const bl=blockSet(pairs);
+    const deg=g=>names.reduce((k,r)=>k+(bl.has(g+SEP+r)?1:0),0);
+    for(let attempt=0;attempt<100;attempt++){
+      const order=shuffle(names.slice(),rng).sort((a,b)=>deg(b)-deg(a)); // most-constrained givers first
+      const res=Object.create(null),used=new Set();let steps=0,capped=false;
+      const bt=i=>{
+        if(i===order.length)return true;
+        if(++steps>limit){capped=true;return false}
+        const g=order[i];
+        const cands=shuffle(names.filter(r=>r!==g&&!used.has(r)&&!bl.has(g+SEP+r)&&!(noSwap&&res[r]===g)),rng);
+        for(const r of cands){
+          res[g]=r;used.add(r);
+          if(bt(i+1))return true;
+          if(capped)return false;
+          used.delete(r);delete res[g];
+        }
+        return false;
+      };
+      if(bt(0))return Object.assign({},res);
+      if(!capped)return null;
+    }
+    return null;
+  };
+  /** Plain-text private message for one giver (copied to the clipboard, never rendered as HTML). */
+  const messageFor=(s,name,locale)=>{
+    const p=['Hi '+name+'! For '+(s.event||'our Secret Santa')+', you\'re buying a gift for '+s.draw[name]+'.'];
+    if(s.budget)p.push('Budget: '+s.budget+'.');
+    const d=fmtDate(s.date,locale);if(d)p.push('Exchange: '+d+'.');
+    if(s.note)p.push(s.note);
+    p.push('Keep it secret!');
+    return p.join(' ');
+  };
+  /** Garland geometry: a helix wound round a cone of height H. t=0 is the top, t=1 the bottom. */
+  const turnsFor=n=>Math.min(6,Math.max(1.6,n/6.5));
+  const helixPoint=(t,H,turns)=>{const y=H*(0.2+0.66*t);return{y,r:H*0.38*((y-H*0.06)/(H*0.86))+14,a:t*turns*360}};
+  const helix=(n,H)=>{const turns=turnsFor(n);return Array.from({length:n},(_,i)=>helixPoint(n===1?0.5:i/(n-1),H,turns))};
+  root.SantaCore={SAMPLE,esc,defaultDate,parseDate,fmtDate,shuffle,isValidDraw,solve,messageFor,turnsFor,helixPoint,helix};
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+
+<script>
+{
+const C=window.SantaCore;
+const $=s=>document.querySelector(s);
+const K='secret-santa-v1',TK='secret-santa-theme';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const CHECK='<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+let S={names:C.SAMPLE.slice(),pairs:[['Maya','Jonah'],['Priya','Sam']],noSwap:true,event:'Office gift swap',budget:'$25',date:C.defaultDate(),note:'',draw:null,seen:[],all:false};
+let msgText='',msgErr=false;
+
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const valid=d=>!!d&&typeof d==='object'&&Array.isArray(d.names)&&d.names.every(n=>typeof n==='string');
+/* Repair anything odd in saved state so a bad record can never break the page. */
+const fix=()=>{
+  S.names=[...new Set(S.names.map(n=>n.trim().replace(/\s+/g,' ')).filter(Boolean))].slice(0,80);
+  S.pairs=(Array.isArray(S.pairs)?S.pairs:[]).filter(p=>Array.isArray(p)&&p.length===2&&p[0]!==p[1]&&S.names.includes(p[0])&&S.names.includes(p[1]));
+  ['event','budget','date','note'].forEach(k=>{if(typeof S[k]!=='string')S[k]=''});
+  S.noSwap=!!S.noSwap;S.all=!!S.all;
+  S.seen=Array.isArray(S.seen)?S.seen.filter(n=>S.names.includes(n)):[];
+  if(S.draw&&!C.isValidDraw(S.names,S.draw,S.pairs,S.noSwap)){S.draw=null;S.seen=[];S.all=false}
+};
+
+/* ---------- 3D tree ---------- */
+const stage=$('#stage'),scene=$('#scene'),tree=$('#tree'),tagsEl=$('#ttags'),beadsEl=$('#beads'),star=$('#star');
+let H=420;
+$('#sky').innerHTML=Array.from({length:46},(_,i)=>{const r=((i*9301+49297)%233280)/233280,q=((i*4447+1013)%1000)/1000,z=((i*577)%7)/7;return '<i style="left:'+(r*100).toFixed(1)+'%;top:'+(q*72).toFixed(1)+'%;width:'+(2+z*3).toFixed(1)+'px;height:'+(2+z*3).toFixed(1)+'px;opacity:'+(0.35+z*0.5).toFixed(2)+'"></i>'}).join('');
+
+const renderTree=()=>{
+  const d=S.draw,n=S.names.length,pts=C.helix(n,H);
+  const tw=Math.round(Math.max(58,Math.min(H*0.19,92)*(n>40?0.72:n>22?0.85:1)));
+  scene.style.setProperty('--tw',tw+'px');
+  tagsEl.innerHTML=S.names.map((nm,i)=>{
+    const p=pts[i],seen=S.seen.includes(nm);
+    const cls=!d?'':S.all?' open':seen?' seen':' sealed';
+    const st=!d?'':S.all?'to '+C.esc(d[nm]):seen?CHECK+'Seen':'Tap me';
+    return '<div class="ttag'+cls+'" data-n="'+i+'" style="transform:translate3d(0,'+p.y.toFixed(1)+'px,0) rotateY('+p.a.toFixed(1)+'deg) translateZ('+p.r.toFixed(1)+'px) rotateZ('+(((i*37)%7-3)*1.6)+'deg)"><span class="tn">'+C.esc(nm)+'</span>'+(st?'<span class="ts">'+st+'</span>':'')+'</div>';
+  }).join('');
+  const turns=C.turnsFor(n),B=Math.round(28*turns);
+  beadsEl.innerHTML=Array.from({length:B},(_,i)=>{const t=-0.04+1.08*i/(B-1),p=C.helixPoint(t,H,turns);return '<i class="bd" style="transform:translate3d(0,'+(p.y-5).toFixed(1)+'px,0) rotateY('+p.a.toFixed(1)+'deg) translateZ('+(p.r-4).toFixed(1)+'px)"></i>'}).join('');
+};
+const layoutTree=()=>{
+  H=Math.round(Math.max(260,Math.min(stage.clientHeight*0.72,stage.clientWidth*1.15,640)));
+  scene.style.setProperty('--H',H+'px');scene.style.setProperty('--R',(H*0.38).toFixed(1)+'px');
+  renderTree();
+};
+
+let base=-24,drag=0,cur=null,raf=0;
+const cards=[...document.querySelectorAll('.card')];
+const absTop=el=>{let y=0;while(el){y+=el.offsetTop;el=el.offsetParent}return y}; // offsetTop ignores transforms, so no feedback loop
+const tiltCards=()=>{
+  const vh=innerHeight,sy=scrollY;
+  for(const c of cards){
+    if(reduce.matches){c.style.transform='';continue}
+    const k=Math.min(1,Math.max(0,(absTop(c)-sy-vh*0.62)/(vh*0.38)));
+    c.style.transform=k>0.001?'perspective(1000px) rotateX('+(k*18).toFixed(2)+'deg) translateY('+(k*16).toFixed(1)+'px)':'';
+  }
+};
+const want=()=>base+drag+(reduce.matches?0:scrollY*0.2);
+const frame=()=>{
+  raf=0;const w=want();
+  cur=(cur===null||reduce.matches)?w:cur+(w-cur)*0.11;
+  if(Math.abs(w-cur)<0.05)cur=w;
+  tree.style.transform='rotateY('+cur.toFixed(2)+'deg)';
+  star.style.transform='rotateY('+(-cur).toFixed(2)+'deg)';
+  tiltCards();
+  if(cur!==w)raf=requestAnimationFrame(frame);
+};
+const kick=()=>{if(!raf)raf=requestAnimationFrame(frame)};
+addEventListener('scroll',kick,{passive:true});
+const ro=new ResizeObserver(()=>{layoutTree();kick()});ro.observe(stage);
+reduce.addEventListener?.('change',kick);
+
+let px=null,moved=0;
+stage.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;if(e.target.closest('button'))return;px=e.clientX;moved=0});
+addEventListener('pointermove',e=>{if(px===null)return;const dx=e.clientX-px;px=e.clientX;moved+=Math.abs(dx);drag+=dx*0.45;kick()});
+const endDrag=()=>{px=null};
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+$('#spinL').addEventListener('click',()=>{base-=45;kick()});
+$('#spinR').addEventListener('click',()=>{base+=45;kick()});
+stage.addEventListener('click',e=>{
+  if(moved>8)return;
+  const t=e.target.closest('.ttag');
+  if(t&&S.draw)reveal(S.names[+t.dataset.n]);
+});
+
+/* ---------- panels ---------- */
+const listEl=$('#plist');
+const render=()=>{
+  const d=S.draw,n=S.names.length;
+  renderTree();
+  listEl.innerHTML=S.names.map((nm,i)=>{
+    const seen=S.seen.includes(nm);
+    if(!d)return '<li><span class="pn">'+C.esc(nm)+'</span><button type="button" class="ib" data-x="'+i+'" aria-label="Remove '+C.esc(nm)+'">×</button></li>';
+    return '<li class="'+(seen?'seen':'')+'"><span class="pn">'+C.esc(nm)+(S.all?'<span class="to">buys for '+C.esc(d[nm])+'</span>':'')+'</span><button type="button" class="rv" data-r="'+i+'">'+(seen?CHECK+'Seen':'Reveal')+'<span class="sr"> '+C.esc(nm)+'\'s match</span></button></li>';
+  }).join('');
+  $('#addForm').hidden=!!d;
+  $('#peopleHint').textContent=d?'Pass the device round. Each person taps their own tag, on the tree or here, and nobody else looks.':'Add everyone taking part. Each gets a tag on the tree.';
+  $('#sampleNote').hidden=!!d||S.names.join()!==C.SAMPLE.join();
+  $('#meta').innerHTML=[n+(n===1?' person':' people'),S.budget?C.esc(S.budget)+' budget':'',C.esc(C.fmtDate(S.date))].filter(Boolean).map(t=>'<li>'+t+'</li>').join('');
+  $('#drawBtn').textContent=d?'Redraw':'Draw names';
+  $('#allBtn').hidden=!d;$('#allBtn').textContent=S.all?'Hide all':'Reveal all';
+  $('#editBtn').hidden=!d;
+  let t=msgText;
+  if(!t){
+    if(n<3)t='Add at least 3 people to draw.';
+    else if(!d)t=n+' tags on the tree'+(S.pairs.length?', '+S.pairs.length+' pair'+(S.pairs.length>1?'s':'')+' kept apart':'')+'. Ready when you are.';
+    else t='Names drawn. '+S.seen.length+' of '+n+' have looked.';
+  }
+  const st=$('#status');st.textContent=t;st.classList.toggle('err',msgErr);msgText='';msgErr=false;
+  const opts=S.names.map(x=>'<option>'+C.esc(x)+'</option>').join('');
+  const pa=$('#pa'),pb=$('#pb'),va=pa.value,vb=pb.value;
+  pa.innerHTML=opts;pb.innerHTML=opts;
+  pa.value=S.names.includes(va)?va:S.names[0]||'';
+  pb.value=S.names.includes(vb)&&vb!==pa.value?vb:S.names.find(x=>x!==pa.value)||'';
+  $('#pairs').innerHTML=S.pairs.length?S.pairs.map((p,i)=>'<li>'+C.esc(p[0])+' &amp; '+C.esc(p[1])+'<button type="button" class="ib" data-p="'+i+'" aria-label="Stop keeping '+C.esc(p[0])+' and '+C.esc(p[1])+' apart">×</button></li>').join(''):'<li style="background:none;border:0;padding:0;color:var(--mut)">No pairs yet.</li>';
+  $('#noSwap').checked=S.noSwap;
+  $('#rules').disabled=!!d;
+  $('#ruleHint').textContent=d?'Rules are locked while a draw is active. Use Edit names to change them.':'Couples, housemates or anyone who shouldn\'t draw each other.';
+  $('#sendHint').textContent=d?'Copies each person\'s match as a message without showing it here. Paste it into a private chat with them.':'After the draw, copy each person\'s match as a private message to send them.';
+  $('#send').innerHTML=d?S.names.map((x,i)=>'<li><span>'+C.esc(x)+'</span><button type="button" class="btn sm" data-c="'+i+'">Copy message<span class="sr"> for '+C.esc(x)+'</span></button></li>').join(''):'';
+  save();kick();
+};
+
+/* ---------- modal ---------- */
+const modal=$('#modal'),mbox=$('#mbox'),page=$('#page');
+let lastFocus=null;
+const openModal=html=>{if(modal.hidden)lastFocus=document.activeElement;mbox.innerHTML=html;modal.hidden=false;page.inert=true;const b=mbox.querySelector('button');if(b)b.focus()};
+const closeModal=()=>{modal.hidden=true;mbox.innerHTML='';page.inert=false;if(lastFocus&&lastFocus.isConnected)lastFocus.focus()};
+const confirmBox=(title,text,yes,fn)=>{
+  openModal('<h2 id="mTitle">'+title+'</h2><p class="ml">'+text+'</p><div class="mact"><button type="button" class="btn red" id="mYes">'+yes+'</button><button type="button" class="btn ghost" data-close>Cancel</button></div>');
+  $('#mYes').addEventListener('click',()=>{closeModal();fn()});
+};
+modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-close]'))closeModal()});
+modal.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){closeModal();return}
+  if(e.key!=='Tab')return;
+  const f=[...mbox.querySelectorAll('button:not([disabled])')];if(!f.length)return;
+  const a=f[0],z=f[f.length-1];
+  if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}
+  else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
+});
+const details=()=>[S.event?C.esc(S.event):'',S.budget?'Budget '+C.esc(S.budget):'',C.esc(C.fmtDate(S.date))].filter(Boolean).join(' · ');
+const reveal=nm=>{
+  const again=S.seen.includes(nm);
+  openModal('<h2 id="mTitle">Hi '+C.esc(nm)+'</h2><p class="ml">'+(again?'You\'ve looked once already. ':'')+'Make sure nobody else can see the screen.</p><div class="mact"><button type="button" class="btn red" id="mShow">Show my match</button><button type="button" class="btn ghost" data-close>I\'m not '+C.esc(nm)+'</button></div>');
+  $('#mShow').addEventListener('click',()=>{
+    if(!S.seen.includes(nm))S.seen.push(nm);
+    openModal('<p class="ml" id="mTitle">'+C.esc(nm)+', you\'re buying a gift for</p><div class="bigtag"><span>'+C.esc(S.draw[nm])+'</span></div><p class="mdet">'+details()+'</p>'+(S.note?'<p class="mdet">'+C.esc(S.note)+'</p>':'')+'<div class="mact"><button type="button" class="btn red" data-close>Hide it and pass on</button></div>');
+    render();
+  });
+};
+
+/* ---------- actions ---------- */
+const clearDraw=()=>{S.draw=null;S.seen=[];S.all=false};
+const doDraw=()=>{
+  const res=C.solve(S.names,S.pairs,S.noSwap);
+  if(!res){clearDraw();msgText='No draw fits these rules. Remove a keep-apart pair'+(S.noSwap?' or untick "No two people draw each other"':'')+', then try again.';msgErr=true;render();return}
+  S.draw=res;S.seen=[];S.all=false;base+=360;render();
+};
+$('#drawBtn').addEventListener('click',()=>{
+  if(S.names.length<3){msgText='Add at least 3 people to draw.';msgErr=true;render();return}
+  if(S.draw&&S.seen.length)confirmBox('Redraw?',S.seen.length+' '+(S.seen.length>1?'people have':'person has')+' already seen a match. A redraw gives everyone a new one.','Redraw',doDraw);
+  else doDraw();
+});
+$('#editBtn').addEventListener('click',()=>confirmBox('Edit names?','This clears the current draw. You\'ll draw again after editing.','Clear draw',()=>{clearDraw();render();$('#nameIn').focus()}));
+$('#allBtn').addEventListener('click',()=>{
+  if(S.all){S.all=false;render();return}
+  confirmBox('Show every match?','Everyone looking at this screen will see who has whom. Best for an organizer who isn\'t playing.','Reveal all',()=>{S.all=true;render()});
+});
+$('#addForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const inp=$('#nameIn'),v=inp.value.trim().replace(/\s+/g,' ');
+  if(!v)return;
+  if(S.names.some(x=>x.toLowerCase()===v.toLowerCase())){msgText=v+' is already on the list. Add a last initial to tell them apart.';msgErr=true}
+  else if(S.names.length>=80){msgText='That\'s the maximum of 80 people.';msgErr=true}
+  else{S.names.push(v);inp.value=''}
+  render();inp.focus();
+});
+listEl.addEventListener('click',e=>{
+  const x=e.target.closest('[data-x]');
+  if(x){const nm=S.names[+x.dataset.x];S.names.splice(+x.dataset.x,1);S.pairs=S.pairs.filter(p=>!p.includes(nm));msgText='Removed '+nm+'.';render();$('#nameIn').focus();return}
+  const r=e.target.closest('[data-r]');
+  if(r&&S.draw)reveal(S.names[+r.dataset.r]);
+});
+$('#addPair').addEventListener('click',()=>{
+  const a=$('#pa').value,b=$('#pb').value;
+  if(!a||!b||a===b){msgText='Pick two different people to keep apart.';msgErr=true;render();return}
+  if(!S.pairs.some(p=>p.includes(a)&&p.includes(b)))S.pairs.push([a,b]);
+  render();
+});
+$('#pairs').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){S.pairs.splice(+b.dataset.p,1);render()}});
+$('#noSwap').addEventListener('change',e=>{S.noSwap=e.target.checked;render()});
+const fields=[['#ev','event'],['#bud','budget'],['#dt','date'],['#nt','note']];
+fields.forEach(([sel,key])=>$(sel).addEventListener('input',e=>{S[key]=e.target.value;render()}));
+$('#send').addEventListener('click',e=>{
+  const b=e.target.closest('[data-c]');if(!b||!S.draw)return;
+  const nm=S.names[+b.dataset.c],label=b.innerHTML;
+  const done=ok=>{b.textContent=ok?'Copied':'Copy blocked';b.classList.toggle('copied',ok);setTimeout(()=>{b.innerHTML=label;b.classList.remove('copied')},1800);if(!ok){msgText='Copying is blocked here. Have '+nm+' tap their own tag instead.';msgErr=true;render()}};
+  try{navigator.clipboard.writeText(C.messageFor(S,nm)).then(()=>done(true),()=>done(false))}catch(err){done(false)}
+});
+
+/* ---------- appearance: System / Light / Dark, per-device ---------- */
+const rootEl=document.documentElement;
+let pref='system',hostTheme=null,lastSet;
+try{const p=localStorage.getItem(TK);if(p==='light'||p==='dark')pref=p}catch(e){}
+hostTheme=pref==='system'?rootEl.getAttribute('data-theme'):null;
+const applyTheme=()=>{const v=pref==='system'?hostTheme:pref;lastSet=v;if(v)rootEl.setAttribute('data-theme',v);else rootEl.removeAttribute('data-theme')};
+const themeObs=new MutationObserver(()=>{const v=rootEl.getAttribute('data-theme');if(v===lastSet)return;hostTheme=v;applyTheme()});
+themeObs.observe(rootEl,{attributes:true,attributeFilter:['data-theme']});
+document.querySelectorAll('input[name=ap]').forEach(r=>{
+  r.checked=r.value===pref;
+  r.addEventListener('change',()=>{pref=r.value;try{localStorage.setItem(TK,pref)}catch(e){}applyTheme()});
+});
+applyTheme();
+
+/* ---------- boot ---------- */
+const start=data=>{
+  if(valid(data))S=Object.assign(S,data);
+  else{try{const d=JSON.parse(localStorage.getItem(K)||'null');if(valid(d))S=Object.assign(S,d)}catch(e){}}
+  fix();
+  fields.forEach(([sel,key])=>{$(sel).value=S[key]||''});
+  layoutTree();render();
+};
+try{window.claude?.hot?.snapshot?.(()=>S)}catch(e){}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body></html>

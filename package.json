@@ -1,0 +1,13 @@
+{
+  "name": "secret-santa-draw",
+  "private": true,
+  "description": "Single-page Secret Santa name drawing tool with a 3D scrollable tree.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "smoke": "python3 scripts/smoke.py"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,12 @@
+# Smoke-check output
+screenshots/
+
+# Tooling
+node_modules/
+__pycache__/
+.venv/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
