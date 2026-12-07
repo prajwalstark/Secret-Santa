@@ -119,3 +119,47 @@ test('helix places tags top to bottom, widening with the cone', () => {
   assert.equal(C.helix(0, 500).length, 0);
   assert.ok(Number.isFinite(C.helix(1, 500)[0].a));
 });
+
+test('fixed matches are always honoured and everyone else is still drawn validly', () => {
+  const fixed = { Maya: 'Theo', Grace: 'Jonah' };
+  const others = new Set();
+  for (let s = 1; s <= 1500; s++) {
+    const d = C.solve(NAMES, PAIRS, true, seeded(s), 50000, fixed);
+    assert.equal(d.Maya, 'Theo'); assert.equal(d.Grace, 'Jonah');
+    assert.ok(C.isValidDraw(NAMES, d, PAIRS, true, fixed), `seed ${s} invalid`);
+    others.add(d.Elena);
+  }
+  assert.ok(others.size > 2, 'the non-fixed givers should still vary');
+});
+
+test('a fixed match may override a keep-apart pair, and only a fully fixed swap is allowed', () => {
+  const d = C.solve(NAMES, PAIRS, true, seeded(5), 50000, { Maya: 'Jonah' });
+  assert.equal(d.Maya, 'Jonah');
+  assert.ok(C.isValidDraw(NAMES, d, PAIRS, true, { Maya: 'Jonah' }));
+  assert.notEqual(d.Jonah, 'Maya', 'a random giver must not complete a swap with a fixed one');
+  const both = C.solve(NAMES, [], true, seeded(5), 50000, { Theo: 'Omar', Omar: 'Theo' });
+  assert.equal(both.Theo, 'Omar'); assert.equal(both.Omar, 'Theo');
+});
+
+test('impossible or malformed fixed matches return null', () => {
+  // A and B fixed to each other leaves C with nobody to give to.
+  assert.equal(C.solve(['A', 'B', 'C'], [], false, seeded(1), 50000, { A: 'B', B: 'A' }), null);
+  // Same recipient twice.
+  assert.equal(C.solve(NAMES, [], false, seeded(1), 50000, { Maya: 'Theo', Sam: 'Theo' }), null);
+  // Unknown name or self-gift.
+  assert.equal(C.solve(NAMES, [], false, seeded(1), 50000, { Maya: 'Zed' }), null);
+  assert.equal(C.solve(NAMES, [], false, seeded(1), 50000, { Maya: 'Maya' }), null);
+});
+
+// Objects created inside the vm context have that realm's Object.prototype, so strict
+// deepEqual rejects them against test-realm literals; compare through plain JSON instead.
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+test('validateFixed cleans stale entries and reports duplicates', () => {
+  assert.deepEqual(plain(C.validateFixed(NAMES, { Maya: 'Theo', Gone: 'Sam', Sam: 'Sam' })), { fixed: { Maya: 'Theo' }, error: '' });
+  const dup = C.validateFixed(NAMES, { Maya: 'Theo', Sam: 'Theo' });
+  assert.deepEqual(plain(dup.fixed), { Maya: 'Theo' });
+  assert.match(dup.error, /Theo is chosen for both Maya and Sam/);
+  assert.deepEqual(plain(C.validateFixed(NAMES, null)), { fixed: {}, error: '' });
+  assert.deepEqual(plain(C.validateFixed(['constructor', 'x'], { constructor: 'x' }).fixed), { constructor: 'x' });
+});

@@ -199,6 +199,19 @@ fieldset:disabled{opacity:.6}
 .mdet{font-size:14px;color:var(--mut)}
 .mact{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}
 .red{background:var(--red);color:#fff}
+.mbox.wide{max-width:560px;text-align:left}
+.mbox.wide .mact{justify-content:flex-start}
+.mbox .fld input{min-height:44px;width:100%;padding:0 12px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);border-radius:10px;background:var(--field);font-size:16px}
+.mbox .fld{text-align:left}
+.perr{color:var(--accent);font-size:14px;font-weight:500;min-height:1.3em;margin:4px 0 0}
+.pok{color:var(--ink);font-size:14px;min-height:1.3em;margin:4px 0 0}
+.fxl{display:grid;gap:8px;margin:14px 0 6px;max-height:min(46vh,420px);overflow:auto;padding:2px}
+.fxr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:12px}
+.fxr span{font-weight:500;overflow-wrap:anywhere}
+.fxr select{min-height:44px;width:100%;padding:0 10px;border:1px solid color-mix(in srgb,var(--ink) 35%,transparent);border-radius:10px;background:var(--field);font-size:16px}
+.linkb{min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.fxfoot{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+@media(max-width:480px){.fxr{grid-template-columns:minmax(0,1fr);gap:4px}}
 </style>
 <div class="modal" id="modal" hidden><div class="mbox" id="mbox" role="dialog" aria-modal="true" aria-labelledby="mTitle"></div></div>
 
@@ -219,31 +232,55 @@ fieldset:disabled{opacity:.6}
   /** Fisher-Yates shuffle in place, with an injectable rng for deterministic tests. */
   const shuffle=(a,rng)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));const t=a[i];a[i]=a[j];a[j]=t}return a};
   const blockSet=pairs=>{const s=new Set();(pairs||[]).forEach(([a,b])=>{s.add(a+SEP+b);s.add(b+SEP+a)});return s};
-  /** True when `draw` maps every name to a different name, uses each recipient once, and respects every rule. */
-  const isValidDraw=(names,draw,pairs,noSwap)=>{
+  const has=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+  /**
+   * Clean organizer-fixed matches {giver: recipient}: drops entries naming unknown people or
+   * themselves, and reports a recipient chosen twice (the later entry is dropped).
+   * Returns {fixed, error} where error is '' when everything was usable.
+   */
+  const validateFixed=(names,fixed)=>{
+    const out={},taken=new Map();let error='';
+    for(const [g,r] of Object.entries(fixed&&typeof fixed==='object'?fixed:{})){
+      if(typeof r!=='string'||!names.includes(g)||!names.includes(r)||g===r)continue;
+      if(taken.has(r)){error=r+' is chosen for both '+taken.get(r)+' and '+g+'.';continue}
+      taken.set(r,g);out[g]=r;
+    }
+    return {fixed:out,error};
+  };
+  /**
+   * True when `draw` maps every name to a different name and uses each recipient once.
+   * Keep-apart pairs and no-swap apply too, except to organizer-fixed matches: a fixed match
+   * may join a kept-apart pair, and a swap is allowed only when both halves are fixed.
+   */
+  const isValidDraw=(names,draw,pairs,noSwap,fixed={})=>{
     if(!draw||typeof draw!=='object'||Object.keys(draw).length!==names.length)return false;
-    const bl=blockSet(pairs),got=new Set();
+    const bl=blockSet(pairs),got=new Set(),isFixed=g=>has(fixed,g)&&draw[g]===fixed[g];
     for(const g of names){
       const r=draw[g];
-      if(typeof r!=='string'||r===g||!names.includes(r)||got.has(r)||bl.has(g+SEP+r))return false;
-      if(noSwap&&draw[r]===g)return false;
+      if(typeof r!=='string'||r===g||!names.includes(r)||got.has(r))return false;
+      if(!isFixed(g)&&bl.has(g+SEP+r))return false;
+      if(noSwap&&draw[r]===g&&!(isFixed(g)&&isFixed(r)))return false;
       got.add(r);
     }
     return true;
   };
   /**
    * Randomised backtracking search for a gift assignment.
-   * Returns {giver: recipient} or null when no assignment satisfies the rules.
+   * `fixed` pre-assigns some givers; everyone else is drawn at random around them.
+   * Returns {giver: recipient} or null when no assignment satisfies the rules (or `fixed` is invalid).
    * An exhausted search (no step cap hit) proves impossibility, so it returns null at once;
    * a capped search retries with a fresh shuffle.
    */
-  const solve=(names,pairs,noSwap,rng=Math.random,limit=50000)=>{
+  const solve=(names,pairs,noSwap,rng=Math.random,limit=50000,fixed={})=>{
     if(names.length<2)return null;
-    const bl=blockSet(pairs);
+    const fx=validateFixed(names,fixed);
+    if(fx.error||Object.keys(fx.fixed).length!==Object.keys(fixed||{}).length)return null;
+    const F=fx.fixed,bl=blockSet(pairs);
+    const free=names.filter(g=>!has(F,g));
     const deg=g=>names.reduce((k,r)=>k+(bl.has(g+SEP+r)?1:0),0);
     for(let attempt=0;attempt<100;attempt++){
-      const order=shuffle(names.slice(),rng).sort((a,b)=>deg(b)-deg(a)); // most-constrained givers first
-      const res=Object.create(null),used=new Set();let steps=0,capped=false;
+      const order=shuffle(free.slice(),rng).sort((a,b)=>deg(b)-deg(a)); // most-constrained givers first
+      const res=Object.assign(Object.create(null),F),used=new Set(Object.values(F));let steps=0,capped=false;
       const bt=i=>{
         if(i===order.length)return true;
         if(++steps>limit){capped=true;return false}
@@ -275,7 +312,7 @@ fieldset:disabled{opacity:.6}
   const turnsFor=n=>Math.min(6,Math.max(1.6,n/6.5));
   const helixPoint=(t,H,turns)=>{const y=H*(0.2+0.66*t);return{y,r:H*0.38*((y-H*0.06)/(H*0.86))+14,a:t*turns*360}};
   const helix=(n,H)=>{const turns=turnsFor(n);return Array.from({length:n},(_,i)=>helixPoint(n===1?0.5:i/(n-1),H,turns))};
-  root.SantaCore={SAMPLE,esc,defaultDate,parseDate,fmtDate,shuffle,isValidDraw,solve,messageFor,turnsFor,helixPoint,helix};
+  root.SantaCore={SAMPLE,esc,defaultDate,parseDate,fmtDate,shuffle,validateFixed,isValidDraw,solve,messageFor,turnsFor,helixPoint,helix};
 })(typeof window!=='undefined'?window:globalThis);
 </script>
 
@@ -290,6 +327,16 @@ const CHECK='<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
 let S={names:C.SAMPLE.slice(),pairs:[['Maya','Jonah'],['Priya','Sam']],noSwap:true,event:'Office gift swap',budget:'$25',date:C.defaultDate(),note:'',draw:null,seen:[],all:false};
 let msgText='',msgErr=false;
 
+/* Organizer-only state. Kept out of S (and so out of the hot snapshot), stored under a separate
+   key and base64-encoded so it isn't readable at a glance. This hides it; it does not secure it. */
+const OK='secret-santa-prefs';
+let org={salt:'',hash:'',fixed:{},missed:false};
+const b64e=o=>{let s='';new TextEncoder().encode(JSON.stringify(o)).forEach(x=>{s+=String.fromCharCode(x)});return btoa(s)};
+const b64d=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0))));
+const loadOrg=()=>{try{const raw=localStorage.getItem(OK);if(!raw)return;const o=b64d(raw);if(o&&typeof o==='object')org={salt:String(o.salt||''),hash:String(o.hash||''),fixed:o.fixed&&typeof o.fixed==='object'?o.fixed:{},missed:!!o.missed}}catch(e){}};
+const saveOrg=()=>{try{localStorage.setItem(OK,b64e(org))}catch(e){}};
+const syncOrg=()=>{const f=C.validateFixed(S.names,org.fixed).fixed;if(JSON.stringify(f)!==JSON.stringify(org.fixed)){org.fixed=f;saveOrg()}};
+
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 const valid=d=>!!d&&typeof d==='object'&&Array.isArray(d.names)&&d.names.every(n=>typeof n==='string');
 /* Repair anything odd in saved state so a bad record can never break the page. */
@@ -299,7 +346,8 @@ const fix=()=>{
   ['event','budget','date','note'].forEach(k=>{if(typeof S[k]!=='string')S[k]=''});
   S.noSwap=!!S.noSwap;S.all=!!S.all;
   S.seen=Array.isArray(S.seen)?S.seen.filter(n=>S.names.includes(n)):[];
-  if(S.draw&&!C.isValidDraw(S.names,S.draw,S.pairs,S.noSwap)){S.draw=null;S.seen=[];S.all=false}
+  syncOrg();
+  if(S.draw&&!C.isValidDraw(S.names,S.draw,S.pairs,S.noSwap,org.fixed)){S.draw=null;S.seen=[];S.all=false}
 };
 
 /* ---------- 3D tree ---------- */
@@ -359,8 +407,14 @@ const endDrag=()=>{px=null};
 addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
 $('#spinL').addEventListener('click',()=>{base-=45;kick()});
 $('#spinR').addEventListener('click',()=>{base+=45;kick()});
+let starTaps=[];
 stage.addEventListener('click',e=>{
   if(moved>8)return;
+  if(e.target.closest('.star')){ // five quick taps on the star open the organizer settings
+    const now=Date.now();starTaps=starTaps.filter(t=>now-t<2500);starTaps.push(now);
+    if(starTaps.length>=5){starTaps=[];openOrg()}
+    return;
+  }
   const t=e.target.closest('.ttag');
   if(t&&S.draw)reveal(S.names[+t.dataset.n]);
 });
@@ -400,13 +454,13 @@ const render=()=>{
   $('#ruleHint').textContent=d?'Rules are locked while a draw is active. Use Edit names to change them.':'Couples, housemates or anyone who shouldn\'t draw each other.';
   $('#sendHint').textContent=d?'Copies each person\'s match as a message without showing it here. Paste it into a private chat with them.':'After the draw, copy each person\'s match as a private message to send them.';
   $('#send').innerHTML=d?S.names.map((x,i)=>'<li><span>'+C.esc(x)+'</span><button type="button" class="btn sm" data-c="'+i+'">Copy message<span class="sr"> for '+C.esc(x)+'</span></button></li>').join(''):'';
-  save();kick();
+  syncOrg();save();kick();
 };
 
 /* ---------- modal ---------- */
 const modal=$('#modal'),mbox=$('#mbox'),page=$('#page');
 let lastFocus=null;
-const openModal=html=>{if(modal.hidden)lastFocus=document.activeElement;mbox.innerHTML=html;modal.hidden=false;page.inert=true;const b=mbox.querySelector('button');if(b)b.focus()};
+const openModal=(html,wide)=>{if(modal.hidden)lastFocus=document.activeElement;mbox.innerHTML=html;mbox.classList.toggle('wide',!!wide);modal.hidden=false;page.inert=true;const b=mbox.querySelector('input,select,button');if(b)b.focus()};
 const closeModal=()=>{modal.hidden=true;mbox.innerHTML='';page.inert=false;if(lastFocus&&lastFocus.isConnected)lastFocus.focus()};
 const confirmBox=(title,text,yes,fn)=>{
   openModal('<h2 id="mTitle">'+title+'</h2><p class="ml">'+text+'</p><div class="mact"><button type="button" class="btn red" id="mYes">'+yes+'</button><button type="button" class="btn ghost" data-close>Cancel</button></div>');
@@ -416,7 +470,7 @@ modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-
 modal.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeModal();return}
   if(e.key!=='Tab')return;
-  const f=[...mbox.querySelectorAll('button:not([disabled])')];if(!f.length)return;
+  const f=[...mbox.querySelectorAll('button:not([disabled]),input,select')];if(!f.length)return;
   const a=f[0],z=f[f.length-1];
   if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}
   else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
@@ -435,7 +489,14 @@ const reveal=nm=>{
 /* ---------- actions ---------- */
 const clearDraw=()=>{S.draw=null;S.seen=[];S.all=false};
 const doDraw=()=>{
-  const res=C.solve(S.names,S.pairs,S.noSwap);
+  let res=C.solve(S.names,S.pairs,S.noSwap,Math.random,50000,org.fixed);
+  if(Object.keys(org.fixed).length){
+    // If the organizer's choices no longer fit, draw fully at random instead of failing in public,
+    // and tell the organizer next time the settings open.
+    org.missed=!res;
+    if(!res)res=C.solve(S.names,S.pairs,S.noSwap);
+    saveOrg();
+  }
   if(!res){clearDraw();msgText='No draw fits these rules. Remove a keep-apart pair'+(S.noSwap?' or untick "No two people draw each other"':'')+', then try again.';msgErr=true;render();return}
   S.draw=res;S.seen=[];S.all=false;base+=360;render();
 };
@@ -481,6 +542,85 @@ $('#send').addEventListener('click',e=>{
   try{navigator.clipboard.writeText(C.messageFor(S,nm)).then(()=>done(true),()=>done(false))}catch(err){done(false)}
 });
 
+/* ---------- organizer settings: hidden, PIN-locked, re-locked whenever closed ----------
+   Open: five quick taps on the tree's star, or Alt+Shift+S. Nothing on the page points here. */
+const hex=buf=>[...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const hashPin=async(salt,pin)=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pin)));
+let pinFails=0,pinLockUntil=0;
+const pinForm=(title,lead,setting)=>'<h2 id="mTitle">'+title+'</h2><p class="ml">'+lead+'</p><form id="pinForm" novalidate>'+
+  (setting?'<label class="fld"><span>New PIN</span><input id="pin1" type="password" autocomplete="new-password" maxlength="40"></label><label class="fld"><span>Repeat PIN</span><input id="pin2" type="password" autocomplete="new-password" maxlength="40"></label>'
+          :'<label class="fld"><span>PIN</span><input id="pin1" type="password" autocomplete="current-password" maxlength="40"></label>')+
+  '<p class="perr" id="pinErr" role="alert"></p><div class="mact"><button type="submit" class="btn red">'+(setting?'Set PIN':'Unlock')+'</button><button type="button" class="btn ghost" data-close>Cancel</button></div>'+
+  (setting?'':'<div class="fxfoot"><button type="button" class="linkb" id="forgot">Forgot PIN</button></div>')+'</form>';
+const setPinView=(title,lead)=>{
+  openModal(pinForm(title,lead,true),true);
+  $('#pinForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const a=$('#pin1').value,b=$('#pin2').value,err=$('#pinErr');
+    if(a.length<4){err.textContent='Use at least 4 characters.';$('#pin1').focus();return}
+    if(a!==b){err.textContent='The two PINs don\'t match.';$('#pin2').focus();return}
+    try{
+      const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
+      org.salt=salt;org.hash=await hashPin(salt,a);saveOrg();orgPanel('PIN saved.');
+    }catch(x){err.textContent='This browser can\'t store a PIN here.'}
+  });
+};
+const unlockView=()=>{
+  openModal(pinForm('Organizer settings','Enter your PIN.',false),true);
+  $('#pinForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const err=$('#pinErr'),inp=$('#pin1');
+    if(Date.now()<pinLockUntil){err.textContent='Too many tries. Wait a minute, then try again.';return}
+    let ok=false;
+    try{ok=(await hashPin(org.salt,inp.value))===org.hash}catch(x){}
+    if(ok){pinFails=0;orgPanel('');return}
+    pinFails++;inp.value='';inp.focus();
+    if(pinFails>=5){pinFails=0;pinLockUntil=Date.now()+60000;err.textContent='Too many tries. Wait a minute, then try again.'}
+    else err.textContent='That PIN isn\'t right.';
+  });
+  $('#forgot').addEventListener('click',()=>confirmBox('Reset organizer settings?','This removes the PIN and every match you picked. The current draw stays as it is.','Reset',()=>{org={salt:'',hash:'',fixed:{},missed:false};saveOrg()}));
+};
+const orgPanel=note=>{
+  syncOrg();
+  const n=S.names,F=org.fixed,cnt=Object.keys(F).length;
+  const follows=S.draw&&cnt&&Object.keys(F).every(g=>S.draw[g]===F[g]);
+  const rows=n.map((g,i)=>'<label class="fxr"><span>'+C.esc(g)+' buys for</span><select data-g="'+i+'"><option value="">Random</option>'+
+    n.map((r,j)=>r===g?'':'<option value="'+j+'"'+(F[g]===r?' selected':'')+'>'+C.esc(r)+'</option>').join('')+'</select></label>').join('');
+  openModal('<h2 id="mTitle">Organizer settings</h2>'+
+    '<p class="ml">Pick who someone will draw. Everyone left on Random is drawn at random around your picks. Your picks apply the next time names are drawn.</p>'+
+    (org.missed?'<p class="perr">Your picks were skipped in the last draw because they no longer fitted the names and rules, so everyone was drawn at random.</p>':'')+
+    (S.draw&&cnt?'<p class="pok">'+(follows?'The current draw follows your picks.':'The current draw doesn\'t follow your picks yet. Redraw to apply them.')+'</p>':'')+
+    (n.length<3?'<p class="perr">Add at least 3 people first.</p>':'<div class="fxl">'+rows+'</div>')+
+    '<p class="'+(note?'pok':'perr')+'" id="fxMsg" role="status">'+C.esc(note)+'</p>'+
+    '<div class="mact"><button type="button" class="btn red" id="fxSave">Save</button>'+(S.draw?'<button type="button" class="btn ghost" id="fxRedraw">Save and redraw</button>':'')+'<button type="button" class="btn ghost" data-close>Close and lock</button></div>'+
+    '<div class="fxfoot"><button type="button" class="linkb" id="fxClear">Set everyone to Random</button><button type="button" class="linkb" id="fxPin">Change PIN</button></div>',true);
+  const read=()=>{const f={};mbox.querySelectorAll('select[data-g]').forEach(s=>{if(s.value!=='')f[n[+s.dataset.g]]=n[+s.value]});return f};
+  const commit=()=>{
+    const msg=$('#fxMsg'),f=read(),v=C.validateFixed(n,f);
+    msg.className='perr';
+    if(v.error){msg.textContent=v.error;return false}
+    if(Object.keys(f).length&&!C.solve(n,S.pairs,S.noSwap,Math.random,50000,f)){msg.textContent='These picks leave no valid draw for everyone else. Change one of them.';return false}
+    org.fixed=f;org.missed=false;saveOrg();
+    msg.className='pok';msg.textContent=Object.keys(f).length?'Saved. '+Object.keys(f).length+' pick'+(Object.keys(f).length>1?'s':'')+' will apply on the next draw.':'Saved. Everyone will be drawn at random.';
+    return true;
+  };
+  $('#fxSave')?.addEventListener('click',commit);
+  $('#fxRedraw')?.addEventListener('click',()=>{
+    if(!commit())return;
+    closeModal();
+    if(S.seen.length)confirmBox('Redraw?',S.seen.length+' '+(S.seen.length>1?'people have':'person has')+' already seen a match. A redraw gives everyone a new one.','Redraw',doDraw);
+    else doDraw();
+  });
+  $('#fxClear').addEventListener('click',()=>{mbox.querySelectorAll('select[data-g]').forEach(s=>{s.value=''})});
+  $('#fxPin').addEventListener('click',()=>setPinView('Change PIN','Choose a new PIN for these settings.'));
+};
+const openOrg=()=>{
+  if(!modal.hidden)return;
+  if(!org.hash)setPinView('Organizer settings','Choose a PIN. You\'ll need it every time you open these settings.');
+  else unlockView();
+};
+document.addEventListener('keydown',e=>{if(e.altKey&&e.shiftKey&&e.code==='KeyS'&&modal.hidden){e.preventDefault();openOrg()}});
+
 /* ---------- appearance: System / Light / Dark, per-device ---------- */
 const rootEl=document.documentElement;
 let pref='system',hostTheme=null,lastSet;
@@ -499,7 +639,7 @@ applyTheme();
 const start=data=>{
   if(valid(data))S=Object.assign(S,data);
   else{try{const d=JSON.parse(localStorage.getItem(K)||'null');if(valid(d))S=Object.assign(S,d)}catch(e){}}
-  fix();
+  loadOrg();fix();
   fields.forEach(([sel,key])=>{$(sel).value=S[key]||''});
   layoutTree();render();
 };

@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Hidden organizer settings, opened with five taps on the tree's star or Alt+Shift+S and locked by a PIN, to pick some matches by hand while everyone else is drawn at random.
+- `validateFixed`, plus `fixed` support in `solve` and `isValidDraw`, with 4 more unit tests; the smoke check now exercises the organizer settings.
 - Secret Santa draw page: gift-tag names, keep-apart pairs, no-swap rule, exchange details, private pass-the-device reveal, reveal all, and copy-as-message.
 - 3D scrollable layout: CSS 3D Christmas tree with tags on a spiral garland that turns on scroll and drag, and panels that tilt in as you scroll.
 - System / Light / Dark appearance control, skip link, modal focus trap, reduced-motion support.
