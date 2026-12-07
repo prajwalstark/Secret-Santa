@@ -1,6 +1,8 @@
 # Secret Santa Draw
 
-Last updated: 2026-12-07 05:06 PM CST
+Last updated: 2026-12-07 05:19 PM CST
+
+[![CI](https://github.com/prajwalstark/Secret-Santa/actions/workflows/ci.yml/badge.svg)](https://github.com/prajwalstark/Secret-Santa/actions/workflows/ci.yml)
 
 A single-page Secret Santa name drawing tool set around a 3D Christmas tree. Every person hangs on the tree as a paper gift tag; scrolling or dragging turns the tree, and each person taps their own tag to see, privately, who they're buying for.
 
@@ -36,8 +38,8 @@ Published as a Claude artifact: <https://claude.ai/artifact/CHUVdJWdr1t2VFMzzXQ5
 
 - Any modern browser to use the page. No build step and no runtime dependencies.
 - For tests: Node.js 20 or later (uses the built-in `node:test` runner).
-- For the optional browser smoke check: Python 3.10+ with Playwright and Chromium:
-  `pip install playwright && python3 -m playwright install chromium`
+- For the Python checks and the browser smoke check: Python 3.13 with the pinned, hash-locked tools, then Chromium:
+  `pip install --require-hashes -r requirements-dev.txt && python3 -m playwright install chromium`
 
 <sub>[↑ Back to contents](#contents)</sub>
 
@@ -61,6 +63,14 @@ ruff check scripts && ruff format --check scripts && mypy --strict scripts/smoke
 
 The smoke check exits non-zero on any page script error or sideways overflow at laptop (1280px) and phone (390px) widths, or if the organizer settings are visible before being opened, can't be opened, accept a wrong PIN, or fail to apply a pick. It writes screenshots to `screenshots/` (git-ignored).
 
+GitHub Actions runs the same three groups of checks (unit tests, Python lint and types, browser smoke check) on every push to `main` and every pull request; the badge at the top shows the latest result. Dependabot opens weekly pull requests to update the pinned actions and Python tools, waiting 7 days after each release.
+
+To change a Python tool version, edit `requirements-dev.in`, then regenerate the lockfile:
+
+```bash
+pip-compile --generate-hashes --allow-unsafe -o requirements-dev.txt requirements-dev.in
+```
+
 <sub>[↑ Back to contents](#contents)</sub>
 
 ## Files and modules
@@ -72,6 +82,9 @@ The smoke check exits non-zero on any page script error or sideways overflow at 
 | `index.html` → second `<script>` | UI: 3D tree, panels, modal, appearance control, boot. |
 | `tests/core.test.mjs` | Node unit tests; loads the core script straight out of `index.html`. |
 | `scripts/smoke.py` | Playwright smoke check of the rendered page. |
+| `requirements-dev.in` / `requirements-dev.txt` | Python tool pins, and the hash-locked lockfile compiled from them. |
+| `.github/workflows/ci.yml` | GitHub Actions: unit tests, lint and types, smoke check. |
+| `.github/dependabot.yml` | Weekly updates for the pinned actions and Python tools. |
 
 Functions in `SantaCore`:
 
